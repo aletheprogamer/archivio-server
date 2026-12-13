@@ -1,12 +1,21 @@
+
 package com.example;
 
-import java.io.*;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
 public class MioThread extends Thread {
 
     private Socket s;
+
+    private static final String[] ESTENSIONI = {"txt", "md", "csv"};
 
     public MioThread(Socket s) {
         this.s = s;
@@ -26,6 +35,8 @@ public class MioThread extends Thread {
                 return;
             }
 
+            System.out.println("Richiesta ricevuta: " + richiesta);
+
             if (richiesta.trim().isEmpty()) {
                 inviaErrore(out, "ERR SYNTAX");
                 return;
@@ -38,66 +49,82 @@ public class MioThread extends Thread {
                 return;
             }
 
-            if (parti.length != 2 || !nomeFileValido(parti[1])) {
+            if (parti.length != 2 || !nomeValido(parti[1])) {
                 inviaErrore(out, "ERR SYNTAX");
                 return;
             }
 
-            String nomeFile = parti[1];
+            String nome = parti[1];
+
             File cartella = new File("documenti");
-            File file = new File(cartella, nomeFile);
+            File fileTrovato = null;
+            String estensioneTrovata = null;
 
-            System.out.println("Richiesto file: " + file.getAbsolutePath());
+            for (String estensione : ESTENSIONI) {
+                File file = new File(cartella, nome + "." + estensione);
 
-            if (!file.isFile()) {
+                if (file.isFile()) {
+                    fileTrovato = file;
+                    estensioneTrovata = estensione;
+                    break;
+                }
+            }
+
+            if (fileTrovato == null) {
                 inviaErrore(out, "ERR NOTFOUND");
                 return;
             }
 
-            boolean statoInviato = false;
+            boolean rispostaIniziata = false;
+
             try (BufferedReader lettoreFile = new BufferedReader(
-                    new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+                    new InputStreamReader(
+                        new FileInputStream(fileTrovato),
+                        StandardCharsets.UTF_8))) {
 
                 out.println("OK FILE");
-                out.println(); 
-                statoInviato = true;
+                out.println("TYPE " + estensioneTrovata);
+                out.println();
+
+                rispostaIniziata = true;
 
                 String riga;
+
                 while ((riga = lettoreFile.readLine()) != null) {
                     out.println(riga);
                 }
 
             } catch (IOException e) {
-                if (!statoInviato) {
+                if (!rispostaIniziata) {
                     inviaErrore(out, "ERR READ");
                 } else {
-                    System.out.println("Errore di lettura durante l'invio di " + nomeFile + ": " + e.getMessage());
+                    System.out.println("Errore durante la lettura del file: "
+                            + e.getMessage());
                 }
             }
 
         } catch (IOException e) {
-            System.out.println("Errore di comunicazione con il client: " + e.getMessage());
+            System.out.println("Errore di comunicazione: " + e.getMessage());
         } finally {
             try {
-                s.close(); 
+                s.close();
             } catch (IOException e) {
-                e.printStackTrace();
+                System.out.println("Errore nella chiusura del socket: "
+                        + e.getMessage());
             }
         }
     }
 
     private void inviaErrore(PrintWriter out, String codiceErrore) {
         out.println(codiceErrore);
-        out.println(); 
+        out.println();
     }
 
-    private boolean nomeFileValido(String nome) {
-        if (!nome.endsWith(".txt") || nome.equals(".txt")) {
+    private boolean nomeValido(String nome) {
+        if (nome.isEmpty() || nome.contains(".")|| nome.contains(" ") || nome.contains("/")|| nome.contains("\\")) {
             return false;
         }
-        if (nome.contains("/") || nome.contains("\\") || nome.contains("..")) {
-            return false;
-        }
+
         return true;
     }
 }
