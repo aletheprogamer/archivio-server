@@ -13,16 +13,12 @@ import java.util.Scanner;
 public class SocketHandler {
 
     public static void main(String[] args) {
+
         try (Scanner tastiera = new Scanner(System.in)) {
 
             while (true) {
                 System.out.print("\nInserisci il comando: ");
                 String comando = tastiera.nextLine().trim();
-
-                if (comando.isEmpty()) {
-                    System.out.println("ERR SYNTAX");
-                    continue;
-                }
 
                 try (
                     Socket socket = new Socket("localhost", 3000);
@@ -42,58 +38,59 @@ public class SocketHandler {
                         continue;
                     }
 
-                    if ("OK FILE".equals(stato)) {
-                        System.out.println(stato);
+                    System.out.println(stato);
 
-                        String intestazione;
+                    
+                    String intestazione;
 
-                        while ((intestazione = in.readLine()) != null
-                                && !intestazione.isEmpty()) {
-                            System.out.println(intestazione);
+                    while ((intestazione = in.readLine()) != null
+                            && !intestazione.isEmpty()) {
+                        System.out.println(intestazione);
+                    }
+
+                    
+                    String[] parti = stato.split(" ", 2);
+
+                    if (parti.length > 0 && parti[0].length() == 3) {
+                        char classe = parti[0].charAt(0);
+
+                        switch (classe) {
+                            case '2':
+                                System.out.println("Operazione riuscita.");
+                                break;
+
+                            case '3':
+                                System.out.println("Risposta di reindirizzamento.");
+                                break;
+
+                            case '4':
+                                System.out.println("Errore nella richiesta.");
+                                break;
+
+                            case '5':
+                                System.out.println("Errore del server.");
+                                break;
+
+                            default:
+                                System.out.println("Classe di stato sconosciuta.");
+                                break;
                         }
+                    }
 
-                        System.out.println("Contenuto:");
+                    
+                    System.out.println("Contenuto:");
 
-                        String riga;
+                    String riga;
 
-                        while ((riga = in.readLine()) != null) {
-                            System.out.println(riga);
-                        }
-
-                    } else {
-                        in.readLine();
-                        stampaMessaggioErrore(stato);
+                    while ((riga = in.readLine()) != null) {
+                        System.out.println(riga);
                     }
 
                 } catch (IOException e) {
-                    System.out.println("Errore di rete con il server: "
-                            + e.getMessage());
+                    System.out.println("Errore di rete: " + e.getMessage());
                 }
             }
-        }
-    }
 
-    private static void stampaMessaggioErrore(String codice) {
-        switch (codice) {
-            case "ERR SYNTAX":
-                System.out.println("ERR SYNTAX");
-                break;
-
-            case "ERR UNKNOWNCMD":
-                System.out.println("ERR UNKNOWNCMD");
-                break;
-
-            case "ERR NOTFOUND":
-                System.out.println("ERR NOTFOUND");
-                break;
-
-            case "ERR READ":
-                System.out.println("ERR READ");
-                break;
-
-            default:
-                System.out.println("Errore imprevisto: " + codice);
-                break;
         }
     }
 }

@@ -31,7 +31,7 @@ public class MioThread extends Thread {
             BufferedReader in = new BufferedReader(
                 new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             PrintWriter out = new PrintWriter(
-                new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8), true)
+                new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
         ) {
             String richiesta = in.readLine();
 
@@ -42,19 +42,22 @@ public class MioThread extends Thread {
             System.out.println("Richiesta ricevuta: " + richiesta);
 
             if (richiesta.trim().isEmpty()) {
-                inviaErrore(out, "ERR SYNTAX");
+                inviaRisposta(out, "400", "Bad Request",
+                        "Richiesta non valida.");
                 return;
             }
 
             String[] parti = richiesta.trim().split("\\s+");
 
             if (!parti[0].equals("LEGGI")) {
-                inviaErrore(out, "ERR UNKNOWNCMD");
+                inviaRisposta(out, "501", "Not Implemented",
+                        "Comando non supportato.");
                 return;
             }
 
             if (parti.length != 2 || !nomeValido(parti[1])) {
-                inviaErrore(out, "ERR SYNTAX");
+                inviaRisposta(out, "400", "Bad Request",
+                        "Richiesta non valida.");
                 return;
             }
 
@@ -75,32 +78,22 @@ public class MioThread extends Thread {
             }
 
             if (fileTrovato == null) {
-                inviaErrore(out, "ERR NOTFOUND");
+                inviaRisposta(out, "404", "Not Found",
+                        "Il file \"" + nome + "\" non esiste.");
                 return;
             }
 
-            
             byte[] dati;
 
             try {
                 dati = Files.readAllBytes(fileTrovato.toPath());
             } catch (IOException e) {
-                inviaErrore(out, "ERR READ");
+                inviaRisposta(out, "500", "Internal Server Error",
+                        "Errore durante la lettura del file.");
                 return;
             }
 
-            
-            String contenuto = new String(dati, StandardCharsets.UTF_8);
-
-            
-            out.println("OK FILE");
-            out.println("Content-Type: " + tipoMime);
-            out.println("Content-Length: " + dati.length);
-            out.println();
-
-            
-            out.print(contenuto);
-            out.flush();
+            inviaRisposta(out, "200", "OK", tipoMime, dati);
 
         } catch (IOException e) {
             System.out.println("Errore di comunicazione: " + e.getMessage());
@@ -114,9 +107,27 @@ public class MioThread extends Thread {
         }
     }
 
-    private void inviaErrore(PrintWriter out, String codiceErrore) {
-        out.println(codiceErrore);
+    private void inviaRisposta(PrintWriter out, String codice,
+            String frase, String contenuto) throws IOException {
+
+        inviaRisposta(out, codice, frase,
+                "text/plain; charset=utf-8",
+                contenuto.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void inviaRisposta(PrintWriter out, String codice,
+            String frase, String tipoMime, byte[] dati) throws IOException {
+
+        out.println(codice + " " + frase);
+        out.println("Content-Type: " + tipoMime);
+        out.println("Content-Length: " + dati.length);
         out.println();
+
+        out.flush();
+
+        
+        s.getOutputStream().write(dati);
+        s.getOutputStream().flush();
     }
 
     private boolean nomeValido(String nome) {
