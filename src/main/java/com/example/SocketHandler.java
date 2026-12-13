@@ -17,9 +17,6 @@ public class SocketHandler {
         try (Scanner tastiera = new Scanner(System.in)) {
 
             while (true) {
-                System.out.print("\nInserisci il comando (es. LEGGI /saluto ARCH/1.0): ");
-                String comando = tastiera.nextLine().trim();
-
                 try (
                     Socket socket = new Socket("localhost", 3000);
                     BufferedReader in = new BufferedReader(
@@ -29,62 +26,76 @@ public class SocketHandler {
                         new OutputStreamWriter(
                             socket.getOutputStream(), StandardCharsets.UTF_8), true)
                 ) {
-                    out.println(comando);
+                    System.out.print("Riga di richiesta: ");
+                    String richiesta = tastiera.nextLine();
+
+                    out.println(richiesta);
+
+                    System.out.println("Inserisci le intestazioni.");
+                    System.out.println("Premi Invio su una riga vuota per terminare.");
+
+                    String intestazione;
+
+                    while (true) {
+                        intestazione = tastiera.nextLine();
+                        out.println(intestazione);
+
+                        if (intestazione.isEmpty()) {
+                            break;
+                        }
+                    }
 
                     String stato = in.readLine();
 
                     if (stato == null) {
-                        System.out.println("Il server ha chiuso la connessione.");
+                        System.out.println(
+                                "Il server ha chiuso la connessione senza risposta.");
                         continue;
                     }
 
-                    System.out.println(stato);
+                    System.out.println("\n" + stato);
 
                     
-                    String intestazione;
+                    String riga;
 
-                    while ((intestazione = in.readLine()) != null
-                            && !intestazione.isEmpty()) {
-                        System.out.println(intestazione);
+                    while ((riga = in.readLine()) != null
+                            && !riga.isEmpty()) {
+                        System.out.println(riga);
                     }
 
                     
                     String[] parti = stato.split("\\s+");
 
-                    if (parti.length >= 2 && parti[0].equals("ARCH/1.0")) {
-                        String codice = parti[1];
+                    if (parti.length >= 2 && parti[0].equals("ARCH/1.0")
+                            && parti[1].length() == 3) {
 
-                        if (codice.length() == 3) {
-                            char classe = codice.charAt(0);
+                        char classe = parti[1].charAt(0);
 
-                            switch (classe) {
-                                case '2':
-                                    System.out.println("Operazione riuscita.");
-                                    break;
+                        switch (classe) {
+                            case '2':
+                                System.out.println("Operazione riuscita.");
+                                break;
 
-                                case '3':
-                                    System.out.println("Reindirizzamento.");
-                                    break;
+                            case '3':
+                                System.out.println("Reindirizzamento.");
+                                break;
 
-                                case '4':
-                                    System.out.println("Errore nella richiesta.");
-                                    break;
+                            case '4':
+                                System.out.println("Errore nella richiesta.");
+                                break;
 
-                                case '5':
-                                    System.out.println("Errore del server.");
-                                    break;
+                            case '5':
+                                System.out.println("Errore del server.");
+                                break;
 
-                                default:
-                                    System.out.println("Classe di stato sconosciuta.");
-                                    break;
-                            }
+                            default:
+                                System.out.println("Classe di stato sconosciuta.");
+                                break;
                         }
                     }
 
-                    
+                
                     System.out.println("Contenuto:");
-
-                    String riga;
 
                     while ((riga = in.readLine()) != null) {
                         System.out.println(riga);

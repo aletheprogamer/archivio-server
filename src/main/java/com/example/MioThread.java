@@ -10,6 +10,8 @@ import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.HashMap;
+import java.util.Locale;
 
 public class MioThread extends Thread {
 
@@ -41,11 +43,61 @@ public class MioThread extends Thread {
                 return;
             }
 
-            System.out.println("Richiesta ricevuta: " + richiesta);
+            System.out.println("Richiesta: " + richiesta);
 
-            String[] parti = richiesta.trim().split("\\s+");
+            HashMap<String, String> intestazioni = new HashMap<>();
+            boolean intestazioneNonValida = false;
+            String riga;
 
             
+            while ((riga = in.readLine()) != null && !riga.isEmpty()) {
+                System.out.println("Intestazione: " + riga);
+
+                int posizione = riga.indexOf(':');
+
+                if (posizione <= 0) {
+                    intestazioneNonValida = true;
+                } else {
+                    String nome = riga.substring(0, posizione)
+                            .trim().toLowerCase(Locale.ROOT);
+                    String valore = riga.substring(posizione + 1).trim();
+
+                    if (nome.isEmpty()) {
+                        intestazioneNonValida = true;
+                    } else {
+                        intestazioni.put(nome, valore);
+                    }
+                }
+            }
+
+            
+            if (riga == null) {
+                return;
+            }
+
+            System.out.println("Intestazione: (riga vuota)");
+
+            if (intestazioneNonValida) {
+                inviaRisposta(out, "400", "Bad Request",
+                        "Intestazione non valida.");
+                return;
+            }
+
+            String userAgent = intestazioni.get("user-agent");
+
+            if (userAgent != null) {
+                System.out.println("User-Agent: " + userAgent);
+            }
+
+            
+            String[] parti;
+
+            if (richiesta.trim().isEmpty()) {
+                parti = new String[0];
+            } else {
+                parti = richiesta.trim().split("\\s+");
+            }
+
             if (parti.length != 3) {
                 inviaRisposta(out, "400", "Bad Request",
                         "Richiesta non valida.");
@@ -56,35 +108,30 @@ public class MioThread extends Thread {
             String risorsa = parti[1];
             String versione = parti[2];
 
-            
             if (!risorsa.startsWith("/")) {
                 inviaRisposta(out, "400", "Bad Request",
                         "La risorsa deve iniziare con /.");
                 return;
             }
 
-            
             if (!versione.startsWith("ARCH/")) {
                 inviaRisposta(out, "400", "Bad Request",
                         "Versione del protocollo non valida.");
                 return;
             }
 
-            
             if (!versione.equals(VERSIONE)) {
                 inviaRisposta(out, "505", "Version Not Supported",
                         "Versione del protocollo non supportata.");
                 return;
             }
 
-            
             if (!comando.equals("LEGGI")) {
                 inviaRisposta(out, "501", "Not Implemented",
                         "Comando non supportato.");
                 return;
             }
 
-            
             String nome = risorsa.substring(1);
 
             if (!nomeValido(nome)) {
@@ -97,19 +144,78 @@ public class MioThread extends Thread {
             File fileTrovato = null;
             String tipoMime = null;
 
-            for (int i = 0; i < TIPI.length; i++) {
-                File file = new File(cartella, nome + "." + TIPI[i][0]);
+            String accept = intestazioni.get("accept");
 
-                if (file.isFile()) {
-                    fileTrovato = file;
-                    tipoMime = TIPI[i][1];
-                    break;
+        
+            if (accept == null || contieneQualsiasiTipo(accept)) {
+
+                for (int i = 0; i < TIPI.length; i++) {
+                    File file = new File(cartella, nome + "." + TIPI[i][0]);
+
+                    if (file.isFile()) {
+                        fileTrovato = file;
+                        tipoMime = TIPI[i][1];
+                        break;
+                    }
+                }
+
+            } else {
+
+                
+                String[] tipiAccettati = accept.split(",");
+
+                for (int i = 0; i < tipiAccettati.length; i++) {
+                    String mime = tipiAccettati[i].trim();
+                    int puntoVirgola = mime.indexOf(';');
+
+                    if (puntoVirgola >= 0) {
+                        mime = mime.substring(0, puntoVirgola).trim();
+                    }
+
+                    mime = mime.toLowerCase(Locale.ROOT);
+
+                    for (int j = 0; j < TIPI.length; j++) {
+                        String mimeDisponibile = TIPI[j][1].split(";")[0]
+                                .trim().toLowerCase(Locale.ROOT);
+
+                        if (mime.equals(mimeDisponibile)) {
+                            File file = new File(cartella,
+                                    nome + "." + TIPI[j][0]);
+
+                            if (file.isFile()) {
+                                fileTrovato = file;
+                                tipoMime = TIPI[j][1];
+                                break;
+                            }
+                        }
+                    }
+
+                    if (fileTrovato != null) {
+                        break;
+                    }
                 }
             }
 
             if (fileTrovato == null) {
-                inviaRisposta(out, "404", "Not Found",
-                        "Il file \"" + nome + "\" non esiste.");
+                boolean esisteAltroTipo = false;
+
+                for (int i = 0; i < TIPI.length; i++) {
+                    File file = new File(cartella, nome + "." + TIPI[i][0]);
+
+                    if (file.isFile()) {
+                        esisteAltroTipo = true;
+                        break;
+                    }
+                }
+
+                if (esisteAltroTipo) {
+                    inviaRisposta(out, "406", "Not Acceptable",
+                            "Nessun formato disponibile è accettato.");
+                } else {
+                    inviaRisposta(out, "404", "Not Found",
+                            "Il file \"" + nome + "\" non esiste.");
+                }
+
                 return;
             }
 
@@ -137,6 +243,25 @@ public class MioThread extends Thread {
         }
     }
 
+    private boolean contieneQualsiasiTipo(String accept) {
+        String[] tipi = accept.split(",");
+
+        for (int i = 0; i < tipi.length; i++) {
+            String mime = tipi[i].trim();
+            int puntoVirgola = mime.indexOf(';');
+
+            if (puntoVirgola >= 0) {
+                mime = mime.substring(0, puntoVirgola).trim();
+            }
+
+            if (mime.equals("*/*")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void inviaRisposta(PrintWriter out, String codice,
             String frase, String contenuto) throws IOException {
 
@@ -148,12 +273,17 @@ public class MioThread extends Thread {
     private void inviaRisposta(PrintWriter out, String codice,
             String frase, String tipoMime, byte[] dati) throws IOException {
 
+        System.out.println("Risposta: " + codice);
+
         out.println(VERSIONE + " " + codice + " " + frase);
         out.println("Content-Type: " + tipoMime);
         out.println("Content-Length: " + dati.length);
         out.println();
-
         out.flush();
+
+        if (out.checkError()) {
+            throw new IOException("Errore durante l'invio delle intestazioni.");
+        }
 
         s.getOutputStream().write(dati);
         s.getOutputStream().flush();
