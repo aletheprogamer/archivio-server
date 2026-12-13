@@ -17,7 +17,7 @@ public class SocketHandler {
         try (Scanner tastiera = new Scanner(System.in)) {
 
             while (true) {
-                System.out.print("\nInserisci il comando: ");
+                System.out.print("\nInserisci il comando (es. LEGGI /saluto ARCH/1.0): ");
                 String comando = tastiera.nextLine().trim();
 
                 try (
@@ -49,31 +49,35 @@ public class SocketHandler {
                     }
 
                     
-                    String[] parti = stato.split(" ", 2);
+                    String[] parti = stato.split("\\s+");
 
-                    if (parti.length > 0 && parti[0].length() == 3) {
-                        char classe = parti[0].charAt(0);
+                    if (parti.length >= 2 && parti[0].equals("ARCH/1.0")) {
+                        String codice = parti[1];
 
-                        switch (classe) {
-                            case '2':
-                                System.out.println("Operazione riuscita.");
-                                break;
+                        if (codice.length() == 3) {
+                            char classe = codice.charAt(0);
 
-                            case '3':
-                                System.out.println("Risposta di reindirizzamento.");
-                                break;
+                            switch (classe) {
+                                case '2':
+                                    System.out.println("Operazione riuscita.");
+                                    break;
 
-                            case '4':
-                                System.out.println("Errore nella richiesta.");
-                                break;
+                                case '3':
+                                    System.out.println("Reindirizzamento.");
+                                    break;
 
-                            case '5':
-                                System.out.println("Errore del server.");
-                                break;
+                                case '4':
+                                    System.out.println("Errore nella richiesta.");
+                                    break;
 
-                            default:
-                                System.out.println("Classe di stato sconosciuta.");
-                                break;
+                                case '5':
+                                    System.out.println("Errore del server.");
+                                    break;
+
+                                default:
+                                    System.out.println("Classe di stato sconosciuta.");
+                                    break;
+                            }
                         }
                     }
 
@@ -90,7 +94,6 @@ public class SocketHandler {
                     System.out.println("Errore di rete: " + e.getMessage());
                 }
             }
-
         }
     }
 }

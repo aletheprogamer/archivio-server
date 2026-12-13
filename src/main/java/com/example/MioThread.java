@@ -15,6 +15,8 @@ public class MioThread extends Thread {
 
     private Socket s;
 
+    private static final String VERSIONE = "ARCH/1.0";
+
     private static final String[][] TIPI = {
         {"txt", "text/plain; charset=utf-8"},
         {"md", "text/markdown; charset=utf-8"},
@@ -31,7 +33,7 @@ public class MioThread extends Thread {
             BufferedReader in = new BufferedReader(
                 new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             PrintWriter out = new PrintWriter(
-                new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
+                new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8))
         ) {
             String richiesta = in.readLine();
 
@@ -41,27 +43,55 @@ public class MioThread extends Thread {
 
             System.out.println("Richiesta ricevuta: " + richiesta);
 
-            if (richiesta.trim().isEmpty()) {
+            String[] parti = richiesta.trim().split("\\s+");
+
+            
+            if (parti.length != 3) {
                 inviaRisposta(out, "400", "Bad Request",
                         "Richiesta non valida.");
                 return;
             }
 
-            String[] parti = richiesta.trim().split("\\s+");
+            String comando = parti[0];
+            String risorsa = parti[1];
+            String versione = parti[2];
 
-            if (!parti[0].equals("LEGGI")) {
+            
+            if (!risorsa.startsWith("/")) {
+                inviaRisposta(out, "400", "Bad Request",
+                        "La risorsa deve iniziare con /.");
+                return;
+            }
+
+            
+            if (!versione.startsWith("ARCH/")) {
+                inviaRisposta(out, "400", "Bad Request",
+                        "Versione del protocollo non valida.");
+                return;
+            }
+
+            
+            if (!versione.equals(VERSIONE)) {
+                inviaRisposta(out, "505", "Version Not Supported",
+                        "Versione del protocollo non supportata.");
+                return;
+            }
+
+            
+            if (!comando.equals("LEGGI")) {
                 inviaRisposta(out, "501", "Not Implemented",
                         "Comando non supportato.");
                 return;
             }
 
-            if (parti.length != 2 || !nomeValido(parti[1])) {
+            
+            String nome = risorsa.substring(1);
+
+            if (!nomeValido(nome)) {
                 inviaRisposta(out, "400", "Bad Request",
-                        "Richiesta non valida.");
+                        "Nome della risorsa non valido.");
                 return;
             }
-
-            String nome = parti[1];
 
             File cartella = new File("documenti");
             File fileTrovato = null;
@@ -118,14 +148,13 @@ public class MioThread extends Thread {
     private void inviaRisposta(PrintWriter out, String codice,
             String frase, String tipoMime, byte[] dati) throws IOException {
 
-        out.println(codice + " " + frase);
+        out.println(VERSIONE + " " + codice + " " + frase);
         out.println("Content-Type: " + tipoMime);
         out.println("Content-Length: " + dati.length);
         out.println();
 
         out.flush();
 
-        
         s.getOutputStream().write(dati);
         s.getOutputStream().flush();
     }
