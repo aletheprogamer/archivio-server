@@ -15,7 +15,11 @@ public class MioThread extends Thread {
 
     private Socket s;
 
-    private static final String[] ESTENSIONI = {"txt", "md", "csv"};
+    private static final String[][] TIPI = {
+        {"txt", "text/plain; charset=utf-8"},
+        {"md", "text/markdown; charset=utf-8"},
+        {"csv", "text/csv; charset=utf-8"}
+    };
 
     public MioThread(Socket s) {
         this.s = s;
@@ -58,14 +62,15 @@ public class MioThread extends Thread {
 
             File cartella = new File("documenti");
             File fileTrovato = null;
-            String estensioneTrovata = null;
+            String tipoTrovato = null;
 
-            for (String estensione : ESTENSIONI) {
-                File file = new File(cartella, nome + "." + estensione);
+            // Cerca il file usando la tabella dei tipi
+            for (int i = 0; i < TIPI.length; i++) {
+                File file = new File(cartella, nome + "." + TIPI[i][0]);
 
                 if (file.isFile()) {
                     fileTrovato = file;
-                    estensioneTrovata = estensione;
+                    tipoTrovato = TIPI[i][1];
                     break;
                 }
             }
@@ -83,7 +88,7 @@ public class MioThread extends Thread {
                         StandardCharsets.UTF_8))) {
 
                 out.println("OK FILE");
-                out.println("TYPE " + estensioneTrovata);
+                out.println("Content-Type: " + tipoTrovato);
                 out.println();
 
                 rispostaIniziata = true;
@@ -121,7 +126,9 @@ public class MioThread extends Thread {
     }
 
     private boolean nomeValido(String nome) {
-        if (nome.isEmpty() || nome.contains(".")|| nome.contains(" ") || nome.contains("/")|| nome.contains("\\")) {
+        if (nome.isEmpty() || nome.contains(".")
+                || nome.contains(" ") || nome.contains("/")
+                || nome.contains("\\")) {
             return false;
         }
 
