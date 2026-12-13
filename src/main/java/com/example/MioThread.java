@@ -3,13 +3,13 @@ package com.example;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 public class MioThread extends Thread {
 
@@ -62,15 +62,14 @@ public class MioThread extends Thread {
 
             File cartella = new File("documenti");
             File fileTrovato = null;
-            String tipoTrovato = null;
+            String tipoMime = null;
 
-            // Cerca il file usando la tabella dei tipi
             for (int i = 0; i < TIPI.length; i++) {
                 File file = new File(cartella, nome + "." + TIPI[i][0]);
 
                 if (file.isFile()) {
                     fileTrovato = file;
-                    tipoTrovato = TIPI[i][1];
+                    tipoMime = TIPI[i][1];
                     break;
                 }
             }
@@ -80,33 +79,28 @@ public class MioThread extends Thread {
                 return;
             }
 
-            boolean rispostaIniziata = false;
+            
+            byte[] dati;
 
-            try (BufferedReader lettoreFile = new BufferedReader(
-                    new InputStreamReader(
-                        new FileInputStream(fileTrovato),
-                        StandardCharsets.UTF_8))) {
-
-                out.println("OK FILE");
-                out.println("Content-Type: " + tipoTrovato);
-                out.println();
-
-                rispostaIniziata = true;
-
-                String riga;
-
-                while ((riga = lettoreFile.readLine()) != null) {
-                    out.println(riga);
-                }
-
+            try {
+                dati = Files.readAllBytes(fileTrovato.toPath());
             } catch (IOException e) {
-                if (!rispostaIniziata) {
-                    inviaErrore(out, "ERR READ");
-                } else {
-                    System.out.println("Errore durante la lettura del file: "
-                            + e.getMessage());
-                }
+                inviaErrore(out, "ERR READ");
+                return;
             }
+
+            
+            String contenuto = new String(dati, StandardCharsets.UTF_8);
+
+            
+            out.println("OK FILE");
+            out.println("Content-Type: " + tipoMime);
+            out.println("Content-Length: " + dati.length);
+            out.println();
+
+            
+            out.print(contenuto);
+            out.flush();
 
         } catch (IOException e) {
             System.out.println("Errore di comunicazione: " + e.getMessage());
