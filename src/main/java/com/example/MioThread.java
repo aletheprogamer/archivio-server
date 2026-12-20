@@ -1,3 +1,4 @@
+
 package com.example;
 
 import java.io.BufferedReader;
@@ -8,6 +9,11 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Locale;
 
@@ -83,9 +89,7 @@ public class MioThread extends Thread {
             }
 
             if (intestazioneErrata) {
-                inviaRisposta(out, 400, "Bad Request",
-                    "text/plain; charset=utf-8",
-                    "Intestazione non valida".getBytes(StandardCharsets.UTF_8));
+                inviaErrore(out, 400, "Bad Request");
                 socket.close();
                 return;
             }
@@ -126,13 +130,15 @@ public class MioThread extends Thread {
                 return;
             }
 
-            if (!comando.equals("GET")) {
+            if (!comando.equals("GET")
+                    && !comando.equals("HEAD")
+                    && !comando.equals("PUT")) {
+
                 inviaErrore(out, 501, "Not Implemented");
                 socket.close();
                 return;
             }
 
-            
             String[] segmenti = risorsa.split("/", -1);
 
             boolean nomeNonValido = false;
@@ -155,6 +161,126 @@ public class MioThread extends Thread {
             }
 
             String nome = risorsa.substring(1);
+
+            if (comando.equals("PUT")) {
+
+                String lunghezzaTesto = intestazioni.get("content-length");
+                String contentType = intestazioni.get("content-type");
+
+                if (lunghezzaTesto == null) {
+                    inviaErrore(out, 411, "Length Required");
+                    socket.close();
+                    return;
+                }
+
+                if (contentType == null || contentType.isEmpty()) {
+                    inviaErrore(out, 400, "Bad Request");
+                    socket.close();
+                    return;
+                }
+
+                int lunghezza;
+
+                try {
+                    lunghezza = Integer.parseInt(lunghezzaTesto);
+
+                    if (lunghezza < 0) {
+                        inviaErrore(out, 400, "Bad Request");
+                        socket.close();
+                        return;
+                    }
+
+                } catch (NumberFormatException e) {
+                    inviaErrore(out, 400, "Bad Request");
+                    socket.close();
+                    return;
+                }
+
+                String estensione = null;
+
+                String mimeRicevuto = contentType.split(";")[0]
+                    .trim().toLowerCase(Locale.ROOT);
+
+                for (String[] tipo : TIPI) {
+
+                    String mimeServer = tipo[1].split(";")[0]
+                        .trim().toLowerCase(Locale.ROOT);
+
+                    if (mimeRicevuto.equals(mimeServer)) {
+                        estensione = tipo[0];
+                        break;
+                    }
+                }
+
+                if (estensione == null) {
+                    inviaErrore(out, 415, "Unsupported Media Type");
+                    socket.close();
+                    return;
+                }
+
+                StringBuilder corpo = new StringBuilder();
+                int byteLetti = 0;
+
+                while (byteLetti < lunghezza) {
+
+                    int c = in.read();
+
+                    if (c == -1) {
+                        break;
+                    }
+
+                    corpo.append((char) c);
+
+                    byteLetti += String.valueOf((char) c)
+                        .getBytes(StandardCharsets.UTF_8).length;
+                }
+
+                if (byteLetti < lunghezza) {
+                    inviaErrore(out, 400, "Bad Request");
+                    socket.close();
+                    return;
+                }
+
+                File file = new File("documenti",
+                    nome + "." + estensione);
+
+                File cartella = file.getParentFile();
+
+                if (cartella == null || !cartella.exists()
+                        || !cartella.isDirectory()) {
+
+                    inviaErrore(out, 404, "Not Found");
+                    socket.close();
+                    return;
+                }
+
+                boolean esisteva = file.exists() && file.isFile();
+
+                try {
+                    byte[] dati = corpo.toString()
+                        .getBytes(StandardCharsets.UTF_8);
+
+                    Files.write(file.toPath(), dati);
+
+                } catch (IOException e) {
+                    inviaErrore(out, 500, "Internal Server Error");
+                    socket.close();
+                    return;
+                }
+
+                if (esisteva) {
+                    inviaRisposta(out, 200, "OK",
+                        "text/plain; charset=utf-8",
+                        new byte[0]);
+                } else {
+                    inviaRisposta(out, 201, "Created",
+                        "text/plain; charset=utf-8",
+                        new byte[0]);
+                }
+
+                socket.close();
+                return;
+            }
 
             String accept = intestazioni.get("accept");
 
@@ -232,6 +358,49 @@ public class MioThread extends Thread {
                 return;
             }
 
+            String dataModifica = dataUltimaModifica(fileScelto);
+
+            String dataRichiesta = intestazioni.get("if-modified-since");
+
+            if (dataRichiesta != null) {
+
+                try {
+                    DateTimeFormatter formato =
+                        DateTimeFormatter.RFC_1123_DATE_TIME;
+
+                    Instant richiestaData = ZonedDateTime.parse(
+                        dataRichiesta, formato
+                    ).toInstant();
+
+                    boolean nonModificato =
+                        fileScelto.lastModified() / 1000
+                        <= richiestaData.getEpochSecond();
+
+                    if (nonModificato) {
+
+                        inviaRisposta(out, 304, "Not Modified",
+                            tipoScelto, 0, new byte[0], false,
+                            dataModifica);
+
+                        socket.close();
+                        return;
+                    }
+
+                } catch (DateTimeParseException e) {
+        
+                }
+            }
+
+            if (comando.equals("HEAD")) {
+
+                inviaRisposta(out, 200, "OK", tipoScelto,
+                    fileScelto.length(), new byte[0], false,
+                    dataModifica);
+
+                socket.close();
+                return;
+            }
+
             byte[] dati;
 
             try {
@@ -242,7 +411,8 @@ public class MioThread extends Thread {
                 return;
             }
 
-            inviaRisposta(out, 200, "OK", tipoScelto, dati);
+            inviaRisposta(out, 200, "OK", tipoScelto,
+                dati.length, dati, true, dataModifica);
 
             socket.close();
 
@@ -257,7 +427,8 @@ public class MioThread extends Thread {
 
         for (String tipo : tipi) {
 
-            String mime = tipo.split(";")[0].trim();
+            String mime = tipo.split(";")[0]
+                .trim().toLowerCase(Locale.ROOT);
 
             if (mime.equals("*/*")) {
                 return true;
@@ -265,6 +436,19 @@ public class MioThread extends Thread {
         }
 
         return false;
+    }
+
+    private String dataUltimaModifica(File file) {
+
+        DateTimeFormatter formato =
+            DateTimeFormatter.RFC_1123_DATE_TIME;
+
+        String data = formato.format(
+            Instant.ofEpochMilli(file.lastModified())
+                .atZone(ZoneOffset.UTC)
+        );
+
+        return data;
     }
 
     private void inviaRiga(OutputStream out, String riga)
@@ -276,14 +460,31 @@ public class MioThread extends Thread {
     private void inviaRisposta(OutputStream out, int codice,
             String motivo, String tipo, byte[] corpo) throws IOException {
 
+        inviaRisposta(out, codice, motivo, tipo,
+            corpo.length, corpo, true, null);
+    }
+
+    private void inviaRisposta(OutputStream out, int codice,
+            String motivo, String tipo, long lunghezza,
+            byte[] corpo, boolean inviaCorpo,
+            String dataModifica) throws IOException {
+
         inviaRiga(out, VERSIONE + " " + codice + " " + motivo);
         inviaRiga(out, "Content-Type: " + tipo);
-        inviaRiga(out, "Content-Length: " + corpo.length);
+        inviaRiga(out, "Content-Length: " + lunghezza);
+
+        if (dataModifica != null) {
+            inviaRiga(out, "Last-Modified: " + dataModifica);
+        }
+
         inviaRiga(out, "Connection: close");
 
         inviaRiga(out, "");
 
-        out.write(corpo);
+        if (inviaCorpo) {
+            out.write(corpo);
+        }
+
         out.flush();
 
         System.out.println("Risposta: " + codice);
