@@ -1,4 +1,3 @@
-
 package com.example;
 
 import java.io.BufferedReader;
@@ -41,7 +40,6 @@ public class MioThread extends Thread {
 
             OutputStream out = socket.getOutputStream();
 
-            
             String richiesta = in.readLine();
 
             if (richiesta == null) {
@@ -53,9 +51,7 @@ public class MioThread extends Thread {
 
             HashMap<String, String> intestazioni = new HashMap<>();
             boolean intestazioneErrata = false;
-            boolean fineIntestazioni = false;
 
-            
             while (true) {
 
                 String riga = in.readLine();
@@ -67,7 +63,6 @@ public class MioThread extends Thread {
 
                 if (riga.isEmpty()) {
                     System.out.println();
-                    fineIntestazioni = true;
                     break;
                 }
 
@@ -75,21 +70,16 @@ public class MioThread extends Thread {
 
                 int posizione = riga.indexOf(':');
 
-                if (posizione == -1) {
+                if (posizione <= 0) {
                     intestazioneErrata = true;
                 } else {
-                    String nome = riga.substring(0, posizione)
+                    String nomeIntestazione = riga.substring(0, posizione)
                         .trim().toLowerCase(Locale.ROOT);
 
                     String valore = riga.substring(posizione + 1).trim();
 
-                    intestazioni.put(nome, valore);
+                    intestazioni.put(nomeIntestazione, valore);
                 }
-            }
-
-            if (!fineIntestazioni) {
-                socket.close();
-                return;
             }
 
             if (intestazioneErrata) {
@@ -100,13 +90,11 @@ public class MioThread extends Thread {
                 return;
             }
 
-            
             if (intestazioni.containsKey("user-agent")) {
                 System.out.println("User-Agent: "
                     + intestazioni.get("user-agent"));
             }
 
-            
             String[] parti = richiesta.trim().split("\\s+");
 
             if (parti.length != 3) {
@@ -145,31 +133,34 @@ public class MioThread extends Thread {
             }
 
             
+            String[] segmenti = risorsa.split("/", -1);
+
+            boolean nomeNonValido = false;
+
+            for (int i = 1; i < segmenti.length; i++) {
+
+                if (segmenti[i].isEmpty()
+                        || segmenti[i].contains(".")
+                        || segmenti[i].contains("\\")) {
+
+                    nomeNonValido = true;
+                    break;
+                }
+            }
+
+            if (nomeNonValido) {
+                inviaErrore(out, 400, "Bad Request");
+                socket.close();
+                return;
+            }
+
             String nome = risorsa.substring(1);
 
-            if (!nome.isEmpty() && nome.contains(".")) {
-                inviaErrore(out, 400, "Bad Request");
-                socket.close();
-                return;
-            }
-
-            if (nome.isEmpty() || nome.contains("..")
-                    || nome.contains("/")
-                    || nome.contains("\\")
-                    || nome.contains(" ")) {
-                inviaErrore(out, 400, "Bad Request");
-                socket.close();
-                return;
-            }
-
-            
             String accept = intestazioni.get("accept");
 
             File fileScelto = null;
             String tipoScelto = null;
 
-            
-            
             if (accept == null || contieneQualsiasiTipo(accept)) {
 
                 for (String[] tipo : TIPI) {
@@ -186,7 +177,6 @@ public class MioThread extends Thread {
 
             } else {
 
-                
                 String[] tipiAccettati = accept.split(",");
 
                 for (String accettato : tipiAccettati) {
@@ -217,7 +207,6 @@ public class MioThread extends Thread {
                 }
             }
 
-            
             if (fileScelto == null) {
 
                 boolean esisteAltroFormato = false;
@@ -243,8 +232,15 @@ public class MioThread extends Thread {
                 return;
             }
 
-            
-            byte[] dati = Files.readAllBytes(fileScelto.toPath());
+            byte[] dati;
+
+            try {
+                dati = Files.readAllBytes(fileScelto.toPath());
+            } catch (IOException e) {
+                inviaErrore(out, 500, "Internal Server Error");
+                socket.close();
+                return;
+            }
 
             inviaRisposta(out, 200, "OK", tipoScelto, dati);
 
@@ -255,7 +251,6 @@ public class MioThread extends Thread {
         }
     }
 
-    
     private boolean contieneQualsiasiTipo(String accept) {
 
         String[] tipi = accept.split(",");
@@ -272,14 +267,12 @@ public class MioThread extends Thread {
         return false;
     }
 
-    
     private void inviaRiga(OutputStream out, String riga)
             throws IOException {
 
         out.write((riga + "\r\n").getBytes(StandardCharsets.UTF_8));
     }
 
-    
     private void inviaRisposta(OutputStream out, int codice,
             String motivo, String tipo, byte[] corpo) throws IOException {
 
@@ -288,17 +281,14 @@ public class MioThread extends Thread {
         inviaRiga(out, "Content-Length: " + corpo.length);
         inviaRiga(out, "Connection: close");
 
-        
         inviaRiga(out, "");
 
-        
         out.write(corpo);
         out.flush();
 
         System.out.println("Risposta: " + codice);
     }
 
-    
     private void inviaErrore(OutputStream out, int codice, String motivo)
             throws IOException {
 
